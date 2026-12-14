@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgentPulse | Multi-Agent Time & Adherence Tracker</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Modal Container -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4 transition-opacity">
+        <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">Modal Title</h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 rounded-lg p-1 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="text-sm text-slate-600 mb-6">
+                <!-- Dynamic content injected here -->
+            </div>
+            <div id="modal-footer" class="flex justify-end gap-3">
+                <!-- Dynamic buttons injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm shadow-indigo-200">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-none">AgentPulse</h1>
+                    <p class="text-xs text-slate-500 font-medium mt-0.5 hidden sm:block">Multi-Agent Shift & Break Tracker</p>
+                </div>
+            </div>
+
+            <!-- View Switcher Tabs -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+                <button id="tab-console" onclick="switchView('console')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm">
+                    <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+                    <span>Agent Console</span>
+                </button>
+                <button id="tab-overview" onclick="switchView('overview')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                    <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                    <span>Team Overview</span>
+                    <span id="roster-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-slate-200 text-slate-700 rounded-md text-[10px]">0</span>
+                </button>
+            </div>
+
+            <!-- Live Digital Clock & Register CTA -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="hidden lg:flex flex-col items-end">
+                    <div id="live-clock" class="font-mono text-base font-bold text-slate-900 tracking-tight">00:00:00 AM</div>
+                    <div id="live-date" class="text-[11px] text-slate-500 font-medium">Loading date...</div>
+                </div>
+                <button onclick="openRegisterAgentModal()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-all flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Register Agent</span>
+                    <span class="sm:hidden">Add</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Layout Wrapper -->
+    <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row gap-6">
+
+        <!-- Left Sidebar: Registered Agents Roster -->
+        <aside class="w-full lg:w-72 shrink-0 flex flex-col gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Registered Roster</h2>
+                    </div>
+                    <button onclick="openRegisterAgentModal()" title="Register New Agent" class="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> New
+                    </button>
+                </div>
+
+                <!-- Search Roster -->
+                <div class="p-3 border-b border-slate-100">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="roster-search" oninput="renderRosterSidebar()" placeholder="Filter agents..." 
+                            class="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                    </div>
+                </div>
+
+                <!-- Agent List -->
+                <div id="roster-list" class="divide-y divide-slate-100 max-h-[340px] lg:max-h-[calc(100vh-270px)] overflow-y-auto">
+                    <!-- Dynamic agent roster cards injected here -->
+                </div>
+            </div>
+
+            <!-- Mobile Clock Card -->
+            <div class="lg:hidden bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                <span class="text-xs text-slate-500 font-medium">System Time</span>
+                <div class="text-right">
+                    <span id="live-clock-mobile" class="font-mono text-sm font-bold text-slate-900">00:00:00 AM</span>
+                    <span id="live-date-mobile" class="text-[11px] text-slate-400 ml-2">...</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Main Content Area -->
+        <main class="flex-1 min-w-0 space-y-6">
+
+            <!-- VIEW 1: TEAM OVERVIEW DASHBOARD -->
+            <section id="view-overview" class="hidden space-y-6">
+                <!-- Team KPI Summary Strip -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-semibold text-slate-500">Total Registered</div>
+                        <div id="kpi-total-agents" class="font-mono text-2xl font-bold text-slate-900 mt-1">0</div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-semibold text-emerald-600">Active / Working</div>
+                        <div id="kpi-working-agents" class="font-mono text-2xl font-bold text-emerald-600 mt-1">0</div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-semibold text-amber-600">On Break / Lunch</div>
+                        <div id="kpi-break-agents" class="font-mono text-2xl font-bold text-amber-600 mt-1">0</div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-semibold text-rose-600">Overtime Alerts</div>
+                        <div id="kpi-overtime-agents" class="font-mono text-2xl font-bold text-rose-600 mt-1">0</div>
+                    </div>
+                </div>
+
+                <!-- Team Cards Grid -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Live Team Floor Monitor</h2>
+                            <p class="text-xs text-slate-500">Quick-punch agents directly or click any card to open their full timekeeping console.</p>
+                        </div>
+                        <button onclick="openRegisterAgentModal()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 self-start sm:self-auto">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            Register New Agent
+                        </button>
+                    </div>
+                    <div id="team-overview-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Dynamic team cards rendered here -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 2: INDIVIDUAL AGENT CONSOLE -->
+            <section id="view-console" class="space-y-6">
+
+                <!-- Empty State if no agents exist -->
+                <div id="no-agent-empty-state" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">No Agents Registered</h3>
+                    <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-5">Register your first agent to start tracking shift Time In, Time Out, two 15-minute breaks, and Lunch breaks.</p>
+                    <button onclick="openRegisterAgentModal()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-all inline-flex items-center gap-1.5">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        Register First Agent
+                    </button>
+                </div>
+
+                <!-- Active Agent Console Container -->
+                <div id="agent-console-wrapper" class="space-y-6">
+                    <!-- Top Grid: Selected Agent Profile + Real-Time Summary Cards -->
+                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                        
+                        <!-- Selected Agent Header & Controls Card -->
+                        <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-start justify-between gap-2 mb-4">
+                                    <div class="flex items-center gap-3">
+                                        <div id="console-agent-avatar" class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                                            JD
+                                        </div>
+                                        <div>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <h2 id="console-agent-name" class="text-base font-bold text-slate-900 leading-tight">Agent Name</h2>
+                                                <span id="console-agent-team" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700">Support</span>
+                                            </div>
+                                            <div class="flex items-center gap-2 mt-1 text-xs text-slate-500 font-mono">
+                                                <span id="console-agent-id">AGT-1001</span>
+                                                <span>•</span>
+                                                <span id="console-lunch-alloc" class="font-sans">60m Lunch</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        <button onclick="openEditAgentModal(selectedAgentId)" title="Edit Agent Profile" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
+                                            <i data-lucide="settings-2" class="w-4 h-4"></i>
+                                        </button>
+                                        <button onclick="confirmDeleteAgent(selectedAgentId)" title="Delete Agent" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Live Status Pill & Shift Date -->
+                                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-3">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-semibold text-slate-500">Current Status</span>
+                                        <div id="status-badge-header" class="px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-2 bg-slate-100 text-slate-700 border border-slate-200">
+                                            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                            <span>Ready</span>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                                        <label for="shift-date" class="text-xs font-semibold text-slate-500">Shift Label</label>
+                                        <input type="text" id="shift-date" placeholder="YYYY-MM-DD" 
+                                            class="w-40 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono text-right focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Quick Shift Controls -->
+                            <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                                <button onclick="confirmResetShift()" class="px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors flex items-center gap-1.5">
+                                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                    Reset Shift
+                                </button>
+                                <button id="btn-save-shift" onclick="saveShiftToHistory()" class="px-4 py-2 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-xl shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
+                                    <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+                                    Complete & Archive Shift
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Real-Time Summary Metrics -->
+                        <div class="xl:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <!-- Net Worked Hours -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Net Worked</span>
+                                    <div class="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                                        <i data-lucide="briefcase" class="w-4 h-4"></i>
+                                    </div>
+                                </div>
+                                <div class="my-4">
+                                    <div id="metric-net-worked" class="font-mono text-2xl font-bold text-slate-900 tracking-tight">00:00:00</div>
+                                    <p class="text-xs text-slate-500 mt-1">Active production time</p>
+                                </div>
+                                <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                    <div id="bar-net-worked" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+
+                            <!-- Total Break & Lunch Time -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Breaks</span>
+                                    <div class="p-2 bg-amber-50 text-amber-600 rounded-xl">
+                                        <i data-lucide="coffee" class="w-4 h-4"></i>
+                                    </div>
+                                </div>
+                                <div class="my-4">
+                                    <div id="metric-total-break" class="font-mono text-2xl font-bold text-slate-900 tracking-tight">00:00:00</div>
+                                    <p id="metric-break-subtext" class="text-xs text-slate-500 mt-1">Breaks 1 & 2 + Lunch</p>
+                                </div>
+                                <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                    <div id="bar-break-time" class="bg-amber-500 h-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+
+                            <!-- Total Shift Duration -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Elapsed</span>
+                                    <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                                        <i data-lucide="hourglass" class="w-4 h-4"></i>
+                                    </div>
+                                </div>
+                                <div class="my-4">
+                                    <div id="metric-total-shift" class="font-mono text-2xl font-bold text-slate-900 tracking-tight">00:00:00</div>
+                                    <p class="text-xs text-slate-500 mt-1">Time In to Time Out</p>
+                                </div>
+                                <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                    <div id="bar-total-shift" class="bg-indigo-500 h-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Active Break / Lunch Countdown Banner (Dynamic) -->
+                    <div id="active-timer-banner" class="hidden rounded-2xl p-5 border transition-all shadow-sm">
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                            <div class="flex items-center gap-3.5">
+                                <div id="banner-icon-box" class="p-3 rounded-xl bg-amber-100 text-amber-700 animate-pulse">
+                                    <i data-lucide="timer" class="w-6 h-6"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h3 id="banner-title" class="text-base font-bold text-slate-900">Break in Progress</h3>
+                                        <span id="overtime-pill" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white animate-bounce">
+                                            OVERTIME ALERT
+                                        </span>
+                                    </div>
+                                    <p id="banner-subtitle" class="text-xs text-slate-600 mt-0.5">Return before timer hits zero.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end bg-white/80 px-4 py-2.5 rounded-xl border border-slate-200/80">
+                                <div class="text-right">
+                                    <div id="banner-timer-label" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Remaining</div>
+                                    <div id="banner-countdown" class="font-mono text-2xl font-bold text-slate-900">15:00</div>
+                                </div>
+                                <button id="banner-end-btn" onclick="handleActiveBannerEnd()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                    End Now
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Shift Timeline & Punch Controls -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                    <i data-lucide="list-checks" class="w-5 h-5 text-indigo-600"></i>
+                                    Shift Punch Log & Controls
+                                </h2>
+                                <p class="text-xs text-slate-500 mt-0.5">Record milestones for <strong id="punch-log-agent-label" class="text-slate-700">Agent</strong> or click the pencil icon to edit any timestamp.</p>
+                            </div>
+                        </div>
+
+                        <div class="divide-y divide-slate-100">
+
+                            <!-- 1. TIME IN -->
+                            <div class="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-start sm:items-center gap-4">
+                                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                        <i data-lucide="log-in" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <h3 class="text-sm font-bold text-slate-900">Shift Time In</h3>
+                                            <span id="badge-timeIn" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">Pending</span>
+                                        </div>
+                                        <p class="text-xs text-slate-500 mt-0.5">Start of scheduled shift</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-3 sm:gap-5">
+                                    <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400 font-medium">Logged:</span>
+                                        <span id="display-timeIn" class="font-mono text-sm font-semibold text-slate-800">--:--:-- --</span>
+                                        <button onclick="openEditModal('timeIn', 'Shift Time In')" title="Edit Time In" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+
+                                    <button id="btn-timeIn" onclick="punch('timeIn')" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all min-w-[115px] flex items-center justify-center gap-1.5">
+                                        <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                                        Clock In
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 2. FIRST 15-MIN BREAK -->
+                            <div class="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-start sm:items-center gap-4">
+                                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                        <i data-lucide="coffee" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <h3 class="text-sm font-bold text-slate-900">First 15-Minute Break</h3>
+                                            <span id="badge-break1" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">15m Paid</span>
+                                        </div>
+                                        <p id="dur-break1" class="text-xs text-slate-500 mt-0.5">Duration: 00:00</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-3">
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">Start:</span>
+                                        <span id="display-break1Start" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('break1Start', 'Break 1 Start')" title="Edit Break 1 Start" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">End:</span>
+                                        <span id="display-break1End" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('break1End', 'Break 1 End')" title="Edit Break 1 End" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-2">
+                                        <button id="btn-break1Start" onclick="punch('break1Start')" class="px-3 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            Start Break 1
+                                        </button>
+                                        <button id="btn-break1End" onclick="punch('break1End')" class="px-3 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            End Break 1
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 3. LUNCH BREAK -->
+                            <div class="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-start sm:items-center gap-4">
+                                    <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                        <i data-lucide="utensils" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <h3 class="text-sm font-bold text-slate-900">Lunch Break</h3>
+                                            <span id="badge-lunch" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">60m Target</span>
+                                        </div>
+                                        <p id="dur-lunch" class="text-xs text-slate-500 mt-0.5">Duration: 00:00</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-3">
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">Start:</span>
+                                        <span id="display-lunchStart" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('lunchStart', 'Lunch Break Start')" title="Edit Lunch Start" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">End:</span>
+                                        <span id="display-lunchEnd" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('lunchEnd', 'Lunch Break End')" title="Edit Lunch End" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-2">
+                                        <button id="btn-lunchStart" onclick="punch('lunchStart')" class="px-3 py-2.5 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            Start Lunch
+                                        </button>
+                                        <button id="btn-lunchEnd" onclick="punch('lunchEnd')" class="px-3 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            End Lunch
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 4. SECOND 15-MIN BREAK -->
+                            <div class="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-start sm:items-center gap-4">
+                                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                        <i data-lucide="coffee" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <h3 class="text-sm font-bold text-slate-900">Second 15-Minute Break</h3>
+                                            <span id="badge-break2" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">15m Paid</span>
+                                        </div>
+                                        <p id="dur-break2" class="text-xs text-slate-500 mt-0.5">Duration: 00:00</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-3">
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">Start:</span>
+                                        <span id="display-break2Start" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('break2Start', 'Break 2 Start')" title="Edit Break 2 Start" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400">End:</span>
+                                        <span id="display-break2End" class="font-mono text-xs sm:text-sm font-semibold text-slate-800">--:--:--</span>
+                                        <button onclick="openEditModal('break2End', 'Break 2 End')" title="Edit Break 2 End" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="flex items-center gap-2">
+                                        <button id="btn-break2Start" onclick="punch('break2Start')" class="px-3 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            Start Break 2
+                                        </button>
+                                        <button id="btn-break2End" onclick="punch('break2End')" class="px-3 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all">
+                                            End Break 2
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 5. TIME OUT -->
+                            <div class="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-start sm:items-center gap-4">
+                                    <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                        <i data-lucide="log-out" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <h3 class="text-sm font-bold text-slate-900">Shift Time Out</h3>
+                                            <span id="badge-timeOut" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">Pending</span>
+                                        </div>
+                                        <p class="text-xs text-slate-500 mt-0.5">End of scheduled shift</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between md:justify-end gap-3 sm:gap-5">
+                                    <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                                        <span class="text-xs text-slate-400 font-medium">Logged:</span>
+                                        <span id="display-timeOut" class="font-mono text-sm font-semibold text-slate-800">--:--:-- --</span>
+                                        <button onclick="openEditModal('timeOut', 'Shift Time Out')" title="Edit Time Out" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+
+                                    <button id="btn-timeOut" onclick="punch('timeOut')" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl shadow-sm transition-all min-w-[115px] flex items-center justify-center gap-1.5">
+                                        <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                                        Clock Out
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Completed Shifts History Table (Shared across all agents with filtering) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-indigo-600"></i>
+                            Completed Shift History
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Filter completed logs by agent or export all shifts to CSV.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Filter by Agent Dropdown -->
+                        <select id="history-agent-filter" onchange="renderHistoryTable()" 
+                            class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                            <option value="ALL">All Registered Agents</option>
+                        </select>
+                        <button onclick="clearHistoryPrompt()" class="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl border border-slate-200 transition-colors">
+                            Clear Log
+                        </button>
+                        <button onclick="exportHistoryCSV()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-all flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-4 sm:px-6">Date / Shift</th>
+                                <th class="py-3.5 px-4">Agent / Team</th>
+                                <th class="py-3.5 px-4">Time In / Out</th>
+                                <th class="py-3.5 px-4">Break 1</th>
+                                <th class="py-3.5 px-4">Lunch</th>
+                                <th class="py-3.5 px-4">Break 2</th>
+                                <th class="py-3.5 px-4">Net Worked</th>
+                                <th class="py-3.5 px-4">Adherence</th>
+                                <th class="py-3.5 px-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body" class="divide-y divide-slate-100 text-xs">
+                            <!-- Dynamic rows rendered here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
+            <span>AgentPulse Multi-Agent Workforce Tracker</span>
+            <span>All agent profiles & shift logs are saved locally in your browser.</span>
+        </div>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // Storage Keys (v2 Multi-Agent Schema)
+        const STORAGE_AGENTS_KEY = 'agentpulse_agents_v2';
+        const STORAGE_SELECTED_KEY = 'agentpulse_selected_v2';
+        const STORAGE_HISTORY_KEY = 'agentpulse_history_v2';
+
+        // Application State
+        let agents = [];
+        let selectedAgentId = null;
+        let shiftHistory = [];
+        let currentView = 'console'; // 'console' or 'overview'
+
+        // Factory for a fresh shift object
+        function createEmptyShift(dateStr) {
+            return {
+                shiftDate: dateStr || new Date().toISOString().split('T')[0],
+                timeIn: null,
+                break1Start: null,
+                break1End: null,
+                lunchStart: null,
+                lunchEnd: null,
+                break2Start: null,
+                break2End: null,
+                timeOut: null
+            };
+        }
+
+        // Initialize Application
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            loadFromStorage();
+            bindInputs();
+            updateClock();
+            refreshAllViews();
+
+            // 1-second heartbeat for live clock, countdowns, and metrics
+            setInterval(() => {
+                updateClock();
+                updateLiveTimersOnly();
+            }, 1000);
+        });
+
+        // Load Data & Seed Sample Agents on First Visit
+        function loadFromStorage() {
+            try {
+                const rawAgents = localStorage.getItem(STORAGE_AGENTS_KEY);
+                const rawSelected = localStorage.getItem(STORAGE_SELECTED_KEY);
+                const rawHistory = localStorage.getItem(STORAGE_HISTORY_KEY);
+
+                if (rawAgents) {
+                    agents = JSON.parse(rawAgents);
+                } else {
+                    // Pre-populate 3 realistic sample agents so dashboard is immediately ready
+                    const today = new Date().toISOString().split('T')[0];
+                    agents = [
+                        {
+                            id: 'agt_101',
+                            name: 'Sarah Jenkins',
+                            agentCode: 'AGT-1042',
+                            team: 'Customer Support',
+                            lunchTargetMins: 60,
+                            shift: createEmptyShift(today)
+                        },
+                        {
+                            id: 'agt_102',
+                            name: 'Marcus Vance',
+                            agentCode: 'AGT-1088',
+                            team: 'Technical Tier 2',
+                            lunchTargetMins: 45,
+                            shift: createEmptyShift(today)
+                        },
+                        {
+                            id: 'agt_103',
+                            name: 'Elena Rostova',
+                            agentCode: 'AGT-1105',
+                            team: 'Billing & Retention',
+                            lunchTargetMins: 60,
+                            shift: createEmptyShift(today)
+                        }
+                    ];
+                    saveToStorage();
+                }
+
+                if (rawHistory) {
+                    shiftHistory = JSON.parse(rawHistory);
+                }
+
+                if (rawSelected && agents.some(a => a.id === rawSelected)) {
+                    selectedAgentId = rawSelected;
+                } else if (agents.length > 0) {
+                    selectedAgentId = agents[0].id;
+                }
+            } catch (err) {
+                console.error('Failed to load storage:', err);
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_AGENTS_KEY, JSON.stringify(agents));
+                if (selectedAgentId) {
+                    localStorage.setItem(STORAGE_SELECTED_KEY, selectedAgentId);
+                }
+                localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(shiftHistory));
+            } catch (err) {
+                console.error('Failed to save storage:', err);
+            }
+        }
+
+        function getSelectedAgent() {
+            return agents.find(a => a.id === selectedAgentId) || null;
+        }
+
+        function bindInputs() {
+            document.getElementById('shift-date').addEventListener('input', (e) => {
+                const agent = getSelectedAgent();
+                if (agent) {
+                    agent.shift.shiftDate = e.target.value;
+                    saveToStorage();
+                }
+            });
+        }
+
+        // View Navigation ('console' vs 'overview')
+        function switchView(view) {
+            currentView = view;
+            const tabConsole = document.getElementById('tab-console');
+            const tabOverview = document.getElementById('tab-overview');
+            const viewConsole = document.getElementById('view-console');
+            const viewOverview = document.getElementById('view-overview');
+
+            if (view === 'console') {
+                tabConsole.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm';
+                tabOverview.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                viewConsole.classList.remove('hidden');
+                viewOverview.classList.add('hidden');
+            } else {
+                tabOverview.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm';
+                tabConsole.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                viewOverview.classList.remove('hidden');
+                viewConsole.classList.add('hidden');
+            }
+            refreshAllViews();
+        }
+
+        // Select an Agent from Roster or Team Overview
+        function selectAgent(id, switchToConsole = true) {
+            selectedAgentId = id;
+            saveToStorage();
+            if (switchToConsole && currentView !== 'console') {
+                switchView('console');
+            } else {
+                refreshAllViews();
+            }
+        }
+
+        // Live Digital Clock
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const dateStr = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+            document.getElementById('live-clock').textContent = timeStr;
+            document.getElementById('live-date').textContent = dateStr;
+            document.getElementById('live-clock-mobile').textContent = timeStr;
+            document.getElementById('live-date-mobile').textContent = dateStr;
+        }
+
+        // Determine Agent Status
+        function getAgentStatus(agent) {
+            if (!agent || !agent.shift) return 'READY';
+            const s = agent.shift;
+            if (!s.timeIn) return 'READY';
+            if (s.timeOut) return 'COMPLETED';
+            if (s.break1Start && !s.break1End) return 'ON_BREAK_1';
+            if (s.lunchStart && !s.lunchEnd) return 'ON_LUNCH';
+            if (s.break2Start && !s.break2End) return 'ON_BREAK_2';
+            return 'WORKING';
+        }
+
+        // Status Visual Metadata
+        function getStatusMeta(status) {
+            const map = {
+                READY: { label: 'Offline / Ready', short: 'Ready', bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-200', dot: 'bg-slate-400' },
+                WORKING: { label: 'Working (Active)', short: 'Working', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500 animate-pulse' },
+                ON_BREAK_1: { label: 'On Break 1 (15m)', short: 'Break 1', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500 animate-ping' },
+                ON_LUNCH: { label: 'On Lunch Break', short: 'Lunch', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200', dot: 'bg-sky-500 animate-ping' },
+                ON_BREAK_2: { label: 'On Break 2 (15m)', short: 'Break 2', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500 animate-ping' },
+                COMPLETED: { label: 'Shift Completed', short: 'Done', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-600' }
+            };
+            return map[status] || map.READY;
+        }
+
+        // Punch Action (Works for selected agent OR specific agentId from Team Overview)
+        function punch(field, targetAgentId = null) {
+            const agent = targetAgentId ? agents.find(a => a.id === targetAgentId) : getSelectedAgent();
+            if (!agent) return;
+
+            const s = agent.shift;
+            const nowIso = new Date().toISOString();
+            const status = getAgentStatus(agent);
+
+            if (field === 'timeIn' && s.timeIn) {
+                showToast(`${agent.name} has already clocked in.`, 'warning');
+                return;
+            }
+            if (field !== 'timeIn' && !s.timeIn) {
+                showToast(`Please Clock In ${agent.name} first.`, 'error');
+                return;
+            }
+            if (status === 'ON_BREAK_1' && field !== 'break1End') {
+                showToast(`End Break 1 for ${agent.name} first.`, 'warning');
+                return;
+            }
+            if (status === 'ON_LUNCH' && field !== 'lunchEnd') {
+                showToast(`End Lunch for ${agent.name} first.`, 'warning');
+                return;
+            }
+            if (status === 'ON_BREAK_2' && field !== 'break2End') {
+                showToast(`End Break 2 for ${agent.name} first.`, 'warning');
+                return;
+            }
+
+            s[field] = nowIso;
+            saveToStorage();
+            refreshAllViews();
+
+            const labels = {
+                timeIn: 'Clocked In',
+                break1Start: 'Started Break 1',
+                break1End: 'Ended Break 1',
+                lunchStart: 'Started Lunch',
+                lunchEnd: 'Ended Lunch',
+                break2Start: 'Started Break 2',
+                break2End: 'Ended Break 2',
+                timeOut: 'Clocked Out'
+            };
+            showToast(`${agent.name}: ${labels[field]} (${formatTimeShort(nowIso)})`, 'success');
+        }
+
+        function handleActiveBannerEnd() {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+            const status = getAgentStatus(agent);
+            if (status === 'ON_BREAK_1') punch('break1End', agent.id);
+            else if (status === 'ON_LUNCH') punch('lunchEnd', agent.id);
+            else if (status === 'ON_BREAK_2') punch('break2End', agent.id);
+        }
+
+        // Master UI Refresh
+        function refreshAllViews() {
+            document.getElementById('roster-count-badge').textContent = agents.length;
+            renderRosterSidebar();
+            renderTeamOverview();
+            renderAgentConsole();
+            populateHistoryFilterDropdown();
+            renderHistoryTable();
+            lucide.createIcons();
+        }
+
+        // Render Left Roster Sidebar
+        function renderRosterSidebar() {
+            const listEl = document.getElementById('roster-list');
+            const query = (document.getElementById('roster-search').value || '').toLowerCase().trim();
+
+            const filtered = agents.filter(a => 
+                a.name.toLowerCase().includes(query) || 
+                a.agentCode.toLowerCase().includes(query) ||
+                a.team.toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No matching agents found.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(agent => {
+                const isSelected = agent.id === selectedAgentId;
+                const status = getAgentStatus(agent);
+                const meta = getStatusMeta(status);
+                const initials = getInitials(agent.name);
+
+                return `
+                    <button onclick="selectAgent('${agent.id}', true)" 
+                        class="w-full text-left p-3.5 transition-colors flex items-center justify-between gap-2.5 ${isSelected ? 'bg-indigo-50/80 border-l-4 border-l-indigo-600' : 'hover:bg-slate-50 border-l-4 border-l-transparent'}">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-8 h-8 rounded-xl ${isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'} font-bold text-xs flex items-center justify-center shrink-0">
+                                ${escapeHtml(initials)}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(agent.name)}</div>
+                                <div class="text-[11px] text-slate-400 font-mono truncate">${escapeHtml(agent.agentCode)} • ${escapeHtml(agent.team)}</div>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 flex items-center gap-1.5 ${meta.bg} ${meta.text} ${meta.border}">
+                            <span class="w-1.5 h-1.5 rounded-full ${meta.dot}"></span>
+                            ${meta.short}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // Render Team Overview Grid & KPIs
+        function renderTeamOverview() {
+            const now = Date.now();
+            let workingCount = 0;
+            let breakCount = 0;
+            let overtimeCount = 0;
+
+            agents.forEach(a => {
+                const st = getAgentStatus(a);
+                if (st === 'WORKING') workingCount++;
+                if (st === 'ON_BREAK_1' || st === 'ON_LUNCH' || st === 'ON_BREAK_2') {
+                    breakCount++;
+                    if (isAgentOvertime(a, now)) overtimeCount++;
+                }
+            });
+
+            document.getElementById('kpi-total-agents').textContent = agents.length;
+            document.getElementById('kpi-working-agents').textContent = workingCount;
+            document.getElementById('kpi-break-agents').textContent = breakCount;
+            document.getElementById('kpi-overtime-agents').textContent = overtimeCount;
+
+            const gridEl = document.getElementById('team-overview-grid');
+            if (agents.length === 0) {
+                gridEl.innerHTML = `<div class="col-span-full py-10 text-center text-xs text-slate-400">No registered agents yet. Click "Register New Agent" to add team members.</div>`;
+                return;
+            }
+
+            gridEl.innerHTML = agents.map(agent => {
+                const status = getAgentStatus(agent);
+                const meta = getStatusMeta(status);
+                const s = agent.shift;
+                const overtime = isAgentOvertime(agent, now);
+
+                // Quick Action Button for Overview Card
+                let quickActionHtml = '';
+                if (status === 'READY') {
+                    quickActionHtml = `<button onclick="punch('timeIn', '${agent.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors">Clock In</button>`;
+                } else if (status === 'WORKING') {
+                    quickActionHtml = `
+                        <div class="flex items-center gap-1.5">
+                            ${!s.break1Start ? `<button onclick="punch('break1Start', '${agent.id}')" class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold rounded-lg">Brk 1</button>` : ''}
+                            ${!s.lunchStart ? `<button onclick="punch('lunchStart', '${agent.id}')" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold rounded-lg">Lunch</button>` : ''}
+                            ${!s.break2Start ? `<button onclick="punch('break2Start', '${agent.id}')" class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold rounded-lg">Brk 2</button>` : ''}
+                            <button onclick="punch('timeOut', '${agent.id}')" class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold rounded-lg">Out</button>
+                        </div>
+                    `;
+                } else if (status === 'ON_BREAK_1') {
+                    quickActionHtml = `<button onclick="punch('break1End', '${agent.id}')" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">End Break 1</button>`;
+                } else if (status === 'ON_LUNCH') {
+                    quickActionHtml = `<button onclick="punch('lunchEnd', '${agent.id}')" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">End Lunch</button>`;
+                } else if (status === 'ON_BREAK_2') {
+                    quickActionHtml = `<button onclick="punch('break2End', '${agent.id}')" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">End Break 2</button>`;
+                } else if (status === 'COMPLETED') {
+                    quickActionHtml = `<button onclick="selectAgent('${agent.id}', true)" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg">Review & Archive</button>`;
+                }
+
+                return `
+                    <div class="border ${overtime ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'} rounded-2xl p-4 flex flex-col justify-between gap-4 hover:shadow-md transition-all">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0">
+                                    ${escapeHtml(getInitials(agent.name))}
+                                </div>
+                                <div class="min-w-0">
+                                    <button onclick="selectAgent('${agent.id}', true)" class="text-sm font-bold text-slate-900 hover:text-indigo-600 truncate block text-left">
+                                        ${escapeHtml(agent.name)}
+                                    </button>
+                                    <div class="text-[11px] text-slate-500 font-mono truncate">${escapeHtml(agent.agentCode)} • ${escapeHtml(agent.team)}</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1.5 shrink-0 ${overtime ? 'bg-rose-100 text-rose-700 border-rose-300' : `${meta.bg} ${meta.text} ${meta.border}`}">
+                                <span class="w-1.5 h-1.5 rounded-full ${overtime ? 'bg-rose-600 animate-ping' : meta.dot}"></span>
+                                ${overtime ? 'OVERTIME' : meta.short}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
+                            <div>
+                                <div class="text-[10px] uppercase font-semibold text-slate-400">Time In</div>
+                                <div class="font-mono text-xs font-bold text-slate-800 mt-0.5">${s.timeIn ? formatTimeShort(s.timeIn) : '--:--'}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] uppercase font-semibold text-slate-400">Net Worked</div>
+                                <div id="ov-net-${agent.id}" class="font-mono text-xs font-bold text-emerald-600 mt-0.5">00:00:00</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] uppercase font-semibold text-slate-400">Breaks Used</div>
+                                <div id="ov-brk-${agent.id}" class="font-mono text-xs font-bold text-amber-600 mt-0.5">00:00</div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1">
+                            <button onclick="selectAgent('${agent.id}', true)" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                <span>Open Console</span>
+                                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                            </button>
+                            ${quickActionHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render Individual Agent Console
+        function renderAgentConsole() {
+            const agent = getSelectedAgent();
+            const emptyState = document.getElementById('no-agent-empty-state');
+            const wrapper = document.getElementById('agent-console-wrapper');
+
+            if (!agent) {
+                emptyState.classList.remove('hidden');
+                wrapper.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            wrapper.classList.remove('hidden');
+
+            const s = agent.shift;
+            const status = getAgentStatus(agent);
+            const meta = getStatusMeta(status);
+
+            // Profile Header
+            document.getElementById('console-agent-avatar').textContent = getInitials(agent.name);
+            document.getElementById('console-agent-name').textContent = agent.name;
+            document.getElementById('console-agent-team').textContent = agent.team;
+            document.getElementById('console-agent-id').textContent = agent.agentCode;
+            document.getElementById('console-lunch-alloc').textContent = `${agent.lunchTargetMins}m Lunch`;
+            document.getElementById('punch-log-agent-label').textContent = `${agent.name} (${agent.agentCode})`;
+            document.getElementById('shift-date').value = s.shiftDate || new Date().toISOString().split('T')[0];
+
+            // Status Pill
+            const badge = document.getElementById('status-badge-header');
+            badge.className = `px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-2 border ${meta.bg} ${meta.text} ${meta.border}`;
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full ${meta.dot}"></span><span>${meta.label}</span>`;
+
+            // Timestamps
+            document.getElementById('display-timeIn').textContent = s.timeIn ? formatTime(s.timeIn) : '--:--:-- --';
+            document.getElementById('display-break1Start').textContent = s.break1Start ? formatTimeShort(s.break1Start) : '--:--:--';
+            document.getElementById('display-break1End').textContent = s.break1End ? formatTimeShort(s.break1End) : '--:--:--';
+            document.getElementById('display-lunchStart').textContent = s.lunchStart ? formatTimeShort(s.lunchStart) : '--:--:--';
+            document.getElementById('display-lunchEnd').textContent = s.lunchEnd ? formatTimeShort(s.lunchEnd) : '--:--:--';
+            document.getElementById('display-break2Start').textContent = s.break2Start ? formatTimeShort(s.break2Start) : '--:--:--';
+            document.getElementById('display-break2End').textContent = s.break2End ? formatTimeShort(s.break2End) : '--:--:--';
+            document.getElementById('display-timeOut').textContent = s.timeOut ? formatTime(s.timeOut) : '--:--:-- --';
+
+            // Row Badges
+            updateBadge('badge-timeIn', s.timeIn ? 'Logged' : 'Pending', s.timeIn ? 'emerald' : 'slate');
+            updateBadge('badge-timeOut', s.timeOut ? 'Logged' : 'Pending', s.timeOut ? 'rose' : 'slate');
+            updateBadge('badge-lunch', `${agent.lunchTargetMins}m Target`, 'sky');
+
+            // Button States
+            document.getElementById('btn-timeIn').disabled = !!s.timeIn;
+            document.getElementById('btn-break1Start').disabled = status !== 'WORKING' || !!s.break1Start;
+            document.getElementById('btn-break1End').disabled = status !== 'ON_BREAK_1';
+            document.getElementById('btn-lunchStart').disabled = status !== 'WORKING' || !!s.lunchStart;
+            document.getElementById('btn-lunchEnd').disabled = status !== 'ON_LUNCH';
+            document.getElementById('btn-break2Start').disabled = status !== 'WORKING' || !!s.break2Start;
+            document.getElementById('btn-break2End').disabled = status !== 'ON_BREAK_2';
+            document.getElementById('btn-timeOut').disabled = status !== 'WORKING';
+            document.getElementById('btn-save-shift').disabled = !s.timeIn;
+
+            updateLiveTimersOnly();
+        }
+
+        // 1-Second Dynamic Timer & Metric Updates
+        function updateLiveTimersOnly() {
+            const now = Date.now();
+
+            // Update Team Overview card mini-timers if present
+            agents.forEach(a => {
+                const netEl = document.getElementById(`ov-net-${a.id}`);
+                const brkEl = document.getElementById(`ov-brk-${a.id}`);
+                if (netEl && brkEl) {
+                    const s = a.shift;
+                    const b1 = calcIntervalMs(s.break1Start, s.break1End, now);
+                    const ln = calcIntervalMs(s.lunchStart, s.lunchEnd, now);
+                    const b2 = calcIntervalMs(s.break2Start, s.break2End, now);
+                    const elap = calcIntervalMs(s.timeIn, s.timeOut, now);
+                    const totBrk = b1 + ln + b2;
+                    netEl.textContent = formatDurationHHMMSS(Math.max(0, elap - totBrk));
+                    brkEl.textContent = formatDurationMMSS(totBrk);
+                }
+            });
+
+            // Update Selected Agent Console timers
+            const agent = getSelectedAgent();
+            if (!agent) return;
+
+            const s = agent.shift;
+            const status = getAgentStatus(agent);
+
+            const b1Ms = calcIntervalMs(s.break1Start, s.break1End, now);
+            const lunchMs = calcIntervalMs(s.lunchStart, s.lunchEnd, now);
+            const b2Ms = calcIntervalMs(s.break2Start, s.break2End, now);
+
+            document.getElementById('dur-break1').textContent = `Duration: ${formatDurationMMSS(b1Ms)} ${b1Ms > 15 * 60 * 1000 ? '(Overtime)' : ''}`;
+            document.getElementById('dur-lunch').textContent = `Duration: ${formatDurationMMSS(lunchMs)} ${lunchMs > agent.lunchTargetMins * 60 * 1000 ? '(Overtime)' : ''}`;
+            document.getElementById('dur-break2').textContent = `Duration: ${formatDurationMMSS(b2Ms)} ${b2Ms > 15 * 60 * 1000 ? '(Overtime)' : ''}`;
+
+            const totalElapsedMs = calcIntervalMs(s.timeIn, s.timeOut, now);
+            const totalBreakMs = b1Ms + lunchMs + b2Ms;
+            const netWorkedMs = Math.max(0, totalElapsedMs - totalBreakMs);
+
+            document.getElementById('metric-net-worked').textContent = formatDurationHHMMSS(netWorkedMs);
+            document.getElementById('metric-total-break').textContent = formatDurationHHMMSS(totalBreakMs);
+            document.getElementById('metric-total-shift').textContent = formatDurationHHMMSS(totalElapsedMs);
+
+            const targetWorkMs = 8 * 3600 * 1000;
+            const targetBreakMs = (30 + agent.lunchTargetMins) * 60 * 1000;
+            const targetShiftMs = targetWorkMs + targetBreakMs;
+
+            document.getElementById('bar-net-worked').style.width = `${Math.min(100, (netWorkedMs / targetWorkMs) * 100)}%`;
+            document.getElementById('bar-break-time').style.width = `${Math.min(100, (totalBreakMs / targetBreakMs) * 100)}%`;
+            document.getElementById('bar-total-shift').style.width = `${Math.min(100, (totalElapsedMs / targetShiftMs) * 100)}%`;
+
+            // Active Countdown Banner
+            const banner = document.getElementById('active-timer-banner');
+            const overtimePill = document.getElementById('overtime-pill');
+            const countdownEl = document.getElementById('banner-countdown');
+            const labelEl = document.getElementById('banner-timer-label');
+
+            if (status === 'ON_BREAK_1' || status === 'ON_BREAK_2' || status === 'ON_LUNCH') {
+                banner.classList.remove('hidden');
+                let elapsed = 0;
+                let targetMs = 15 * 60 * 1000;
+
+                if (status === 'ON_BREAK_1') {
+                    elapsed = b1Ms;
+                    document.getElementById('banner-title').textContent = `${agent.name} — First 15-Minute Break`;
+                    document.getElementById('banner-subtitle').textContent = 'Target duration: 15:00 minutes.';
+                } else if (status === 'ON_BREAK_2') {
+                    elapsed = b2Ms;
+                    document.getElementById('banner-title').textContent = `${agent.name} — Second 15-Minute Break`;
+                    document.getElementById('banner-subtitle').textContent = 'Target duration: 15:00 minutes.';
+                } else if (status === 'ON_LUNCH') {
+                    elapsed = lunchMs;
+                    targetMs = agent.lunchTargetMins * 60 * 1000;
+                    document.getElementById('banner-title').textContent = `${agent.name} — Lunch Break (${agent.lunchTargetMins}m)`;
+                    document.getElementById('banner-subtitle').textContent = `Allocated lunch window: ${agent.lunchTargetMins} minutes.`;
+                }
+
+                const diff = targetMs - elapsed;
+                if (diff >= 0) {
+                    banner.className = 'rounded-2xl p-5 border transition-all shadow-sm bg-amber-50/70 border-amber-200';
+                    overtimePill.classList.add('hidden');
+                    labelEl.textContent = 'Remaining';
+                    labelEl.className = 'text-[11px] font-semibold uppercase tracking-wider text-amber-700';
+                    countdownEl.textContent = formatDurationMMSS(diff);
+                    countdownEl.className = 'font-mono text-2xl font-bold text-slate-900';
+                } else {
+                    banner.className = 'rounded-2xl p-5 border transition-all shadow-sm bg-rose-50 border-rose-300';
+                    overtimePill.classList.remove('hidden');
+                    labelEl.textContent = 'Overtime';
+                    labelEl.className = 'text-[11px] font-bold uppercase tracking-wider text-rose-600';
+                    countdownEl.textContent = `+${formatDurationMMSS(Math.abs(diff))}`;
+                    countdownEl.className = 'font-mono text-2xl font-bold text-rose-600';
+                }
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function isAgentOvertime(agent, nowMs) {
+            const st = getAgentStatus(agent);
+            const s = agent.shift;
+            if (st === 'ON_BREAK_1') return calcIntervalMs(s.break1Start, null, nowMs) > 15 * 60 * 1000;
+            if (st === 'ON_BREAK_2') return calcIntervalMs(s.break2Start, null, nowMs) > 15 * 60 * 1000;
+            if (st === 'ON_LUNCH') return calcIntervalMs(s.lunchStart, null, nowMs) > agent.lunchTargetMins * 60 * 1000;
+            return false;
+        }
+
+        // ==========================================
+        // AGENT REGISTRATION & PROFILE MANAGEMENT
+        // ==========================================
+        function openRegisterAgentModal() {
+            const suggestedCode = `AGT-${Math.floor(1000 + Math.random() * 9000)}`;
+            document.getElementById('modal-title').textContent = 'Register New Agent';
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name <span class="text-rose-500">*</span></label>
+                        <input type="text" id="reg-agent-name" placeholder="e.g., David Kim" 
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Agent ID <span class="text-rose-500">*</span></label>
+                            <input type="text" id="reg-agent-code" value="${suggestedCode}" 
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Lunch Allocation</label>
+                            <select id="reg-agent-lunch" 
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="30">30 Minutes</option>
+                                <option value="45">45 Minutes</option>
+                                <option value="60" selected>60 Minutes</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Team / Department</label>
+                        <input type="text" id="reg-agent-team" value="Customer Support" placeholder="e.g., Support, Sales, Tech" 
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="submitRegisterAgent()" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition-colors">Register Agent</button>
+            `;
+            showModal();
+            setTimeout(() => document.getElementById('reg-agent-name')?.focus(), 50);
+        }
+
+        function submitRegisterAgent() {
+            const name = document.getElementById('reg-agent-name').value.trim();
+            const code = document.getElementById('reg-agent-code').value.trim();
+            const team = document.getElementById('reg-agent-team').value.trim() || 'General';
+            const lunch = parseInt(document.getElementById('reg-agent-lunch').value, 10) || 60;
+
+            if (!name || !code) {
+                showToast('Please enter both Full Name and Agent ID.', 'error');
+                return;
+            }
+
+            const newAgent = {
+                id: 'agt_' + Date.now(),
+                name: name,
+                agentCode: code,
+                team: team,
+                lunchTargetMins: lunch,
+                shift: createEmptyShift()
+            };
+
+            agents.push(newAgent);
+            selectedAgentId = newAgent.id;
+            saveToStorage();
+            closeModal();
+            refreshAllViews();
+            showToast(`Registered ${name} (${code})`, 'success');
+        }
+
+        function openEditAgentModal(agentId) {
+            const agent = agents.find(a => a.id === agentId);
+            if (!agent) return;
+
+            document.getElementById('modal-title').textContent = 'Edit Agent Profile';
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                        <input type="text" id="edit-agent-name" value="${escapeHtml(agent.name)}" 
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Agent ID</label>
+                            <input type="text" id="edit-agent-code" value="${escapeHtml(agent.agentCode)}" 
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Lunch Allocation</label>
+                            <select id="edit-agent-lunch" 
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="30" ${agent.lunchTargetMins === 30 ? 'selected' : ''}>30 Minutes</option>
+                                <option value="45" ${agent.lunchTargetMins === 45 ? 'selected' : ''}>45 Minutes</option>
+                                <option value="60" ${agent.lunchTargetMins === 60 ? 'selected' : ''}>60 Minutes</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Team / Department</label>
+                        <input type="text" id="edit-agent-team" value="${escapeHtml(agent.team)}" 
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="submitEditAgent('${agent.id}')" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition-colors">Save Profile</button>
+            `;
+            showModal();
+        }
+
+        function submitEditAgent(agentId) {
+            const agent = agents.find(a => a.id === agentId);
+            if (!agent) return;
+
+            const name = document.getElementById('edit-agent-name').value.trim();
+            const code = document.getElementById('edit-agent-code').value.trim();
+            const team = document.getElementById('edit-agent-team').value.trim() || 'General';
+            const lunch = parseInt(document.getElementById('edit-agent-lunch').value, 10) || 60;
+
+            if (!name || !code) {
+                showToast('Name and Agent ID cannot be empty.', 'error');
+                return;
+            }
+
+            agent.name = name;
+            agent.agentCode = code;
+            agent.team = team;
+            agent.lunchTargetMins = lunch;
+
+            saveToStorage();
+            closeModal();
+            refreshAllViews();
+            showToast('Agent profile updated.', 'success');
+        }
+
+        function confirmDeleteAgent(agentId) {
+            const agent = agents.find(a => a.id === agentId);
+            if (!agent) return;
+
+            document.getElementById('modal-title').textContent = 'Remove Agent from Roster?';
+            document.getElementById('modal-body').innerHTML = `<p>Are you sure you want to remove <strong>${escapeHtml(agent.name)}</strong> (${escapeHtml(agent.agentCode)})? Their previously archived shifts in the history table will be preserved.</p>`;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="executeDeleteAgent('${agent.id}')" class="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition-colors">Remove Agent</button>
+            `;
+            showModal();
+        }
+
+        function executeDeleteAgent(agentId) {
+            agents = agents.filter(a => a.id !== agentId);
+            if (selectedAgentId === agentId) {
+                selectedAgentId = agents.length > 0 ? agents[0].id : null;
+            }
+            saveToStorage();
+            closeModal();
+            refreshAllViews();
+            showToast('Agent removed from roster.', 'info');
+        }
+
+        // ==========================================
+        // TIMESTAMP EDIT, RESET & ARCHIVE
+        // ==========================================
+        function openEditModal(field, label) {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+
+            const currentIso = agent.shift[field];
+            const baseDate = currentIso ? new Date(currentIso) : new Date();
+            const hh = String(baseDate.getHours()).padStart(2, '0');
+            const mm = String(baseDate.getMinutes()).padStart(2, '0');
+            const ss = String(baseDate.getSeconds()).padStart(2, '0');
+
+            document.getElementById('modal-title').textContent = `Edit ${label} (${agent.name})`;
+            document.getElementById('modal-body').innerHTML = `
+                <p class="mb-3 text-slate-600">Adjust the logged timestamp below or clear it if logged by mistake.</p>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Time (HH:MM:SS - 24h format)</label>
+                <input type="time" step="1" id="edit-time-input" value="${hh}:${mm}:${ss}" 
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            `;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="clearTimestamp('${field}', '${label}')" class="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors mr-auto">Clear Stamp</button>
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="saveEditedTimestamp('${field}', '${label}')" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition-colors">Save Changes</button>
+            `;
+            showModal();
+        }
+
+        function saveEditedTimestamp(field, label) {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+
+            const val = document.getElementById('edit-time-input').value;
+            if (!val) {
+                showToast('Please enter a valid time.', 'error');
+                return;
+            }
+            const parts = val.split(':');
+            const refDate = agent.shift[field] ? new Date(agent.shift[field]) : (agent.shift.timeIn ? new Date(agent.shift.timeIn) : new Date());
+            refDate.setHours(parseInt(parts[0], 10), parseInt(parts[1], 10), parseInt(parts[2] || '0', 10), 0);
+
+            agent.shift[field] = refDate.toISOString();
+            saveToStorage();
+            refreshAllViews();
+            closeModal();
+            showToast(`Updated ${label} for ${agent.name}`, 'success');
+        }
+
+        function clearTimestamp(field, label) {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+            agent.shift[field] = null;
+            saveToStorage();
+            refreshAllViews();
+            closeModal();
+            showToast(`Cleared ${label}`, 'info');
+        }
+
+        function confirmResetShift() {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+
+            document.getElementById('modal-title').textContent = `Reset Shift for ${agent.name}?`;
+            document.getElementById('modal-body').innerHTML = `<p>This will clear all active shift timestamps for <strong>${escapeHtml(agent.name)}</strong>. Saved shift history will not be affected.</p>`;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="executeResetShift()" class="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition-colors">Yes, Reset Shift</button>
+            `;
+            showModal();
+        }
+
+        function executeResetShift() {
+            const agent = getSelectedAgent();
+            if (!agent) return;
+            agent.shift = createEmptyShift();
+            saveToStorage();
+            refreshAllViews();
+            closeModal();
+            showToast(`Reset shift for ${agent.name}.`, 'info');
+        }
+
+        function saveShiftToHistory() {
+            const agent = getSelectedAgent();
+            if (!agent || !agent.shift.timeIn) {
+                showToast('Please Clock In first before archiving a shift.', 'error');
+                return;
+            }
+
+            if (!agent.shift.timeOut) {
+                document.getElementById('modal-title').textContent = `Clock Out & Archive (${agent.name})?`;
+                document.getElementById('modal-body').innerHTML = `<p><strong>${escapeHtml(agent.name)}</strong> has not clocked out yet. Clock out now and archive this shift to the completed history log?</p>`;
+                document.getElementById('modal-footer').innerHTML = `
+                    <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                    <button onclick="finalizeAndArchiveShift()" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition-colors">Clock Out & Archive</button>
+                `;
+                showModal();
+                return;
+            }
+
+            finalizeAndArchiveShift();
+        }
+
+        function finalizeAndArchiveShift() {
+            closeModal();
+            const agent = getSelectedAgent();
+            if (!agent) return;
+
+            const s = agent.shift;
+            const nowIso = new Date().toISOString();
+            if (!s.timeOut) s.timeOut = nowIso;
+            if (s.break1Start && !s.break1End) s.break1End = nowIso;
+            if (s.lunchStart && !s.lunchEnd) s.lunchEnd = nowIso;
+            if (s.break2Start && !s.break2End) s.break2End = nowIso;
+
+            const b1Ms = calcIntervalMs(s.break1Start, s.break1End, Date.now());
+            const lunchMs = calcIntervalMs(s.lunchStart, s.lunchEnd, Date.now());
+            const b2Ms = calcIntervalMs(s.break2Start, s.break2End, Date.now());
+            const totalElapsedMs = calcIntervalMs(s.timeIn, s.timeOut, Date.now());
+            const netWorkedMs = Math.max(0, totalElapsedMs - (b1Ms + lunchMs + b2Ms));
+
+            // Determine Break Adherence (15m + 5s grace per break, lunchTarget + 5s grace)
+            const overBreak1 = b1Ms > (15 * 60 + 5) * 1000;
+            const overBreak2 = b2Ms > (15 * 60 + 5) * 1000;
+            const overLunch = lunchMs > (agent.lunchTargetMins * 60 + 5) * 1000;
+            const adherence = (overBreak1 || overBreak2 || overLunch) ? 'Overbreak' : 'On Time';
+
+            const record = {
+                id: Date.now(),
+                agentId: agent.id,
+                agentName: agent.name,
+                agentCode: agent.agentCode,
+                team: agent.team,
+                shiftDate: s.shiftDate || new Date().toISOString().split('T')[0],
+                timeIn: s.timeIn,
+                timeOut: s.timeOut,
+                break1Duration: formatDurationMMSS(b1Ms),
+                lunchDuration: formatDurationMMSS(lunchMs),
+                break2Duration: formatDurationMMSS(b2Ms),
+                totalBreak: formatDurationHHMMSS(b1Ms + lunchMs + b2Ms),
+                netWorked: formatDurationHHMMSS(netWorkedMs),
+                totalElapsed: formatDurationHHMMSS(totalElapsedMs),
+                adherence: adherence
+            };
+
+            shiftHistory.unshift(record);
+            agent.shift = createEmptyShift();
+            saveToStorage();
+            refreshAllViews();
+            showToast(`Archived shift for ${agent.name}!`, 'success');
+        }
+
+        // ==========================================
+        // HISTORY TABLE & MULTI-AGENT CSV EXPORT
+        // ==========================================
+        function populateHistoryFilterDropdown() {
+            const select = document.getElementById('history-agent-filter');
+            const currentVal = select.value;
+
+            // Combine currently registered agents + any historical agent names
+            const agentMap = new Map();
+            agents.forEach(a => agentMap.set(a.agentCode, `${a.name} (${a.agentCode})`));
+            shiftHistory.forEach(h => {
+                if (!agentMap.has(h.agentCode)) {
+                    agentMap.set(h.agentCode, `${h.agentName} (${h.agentCode})`);
+                }
+            });
+
+            let optionsHtml = `<option value="ALL">All Agents (${shiftHistory.length} shifts)</option>`;
+            agentMap.forEach((label, code) => {
+                optionsHtml += `<option value="${escapeHtml(code)}">${escapeHtml(label)}</option>`;
+            });
+
+            select.innerHTML = optionsHtml;
+            if ([...agentMap.keys()].includes(currentVal)) {
+                select.value = currentVal;
+            } else {
+                select.value = 'ALL';
+            }
+        }
+
+        function getFilteredHistory() {
+            const filterVal = document.getElementById('history-agent-filter').value;
+            if (!filterVal || filterVal === 'ALL') return shiftHistory;
+            return shiftHistory.filter(item => item.agentCode === filterVal);
+        }
+
+        function renderHistoryTable() {
+            const tbody = document.getElementById('history-table-body');
+            const rowsData = getFilteredHistory();
+
+            if (rowsData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="9" class="py-10 px-6 text-center text-slate-400">
+                            <div class="flex flex-col items-center justify-center gap-1.5">
+                                <i data-lucide="inbox" class="w-7 h-7 text-slate-300"></i>
+                                <p class="font-medium text-slate-500">No shift logs found</p>
+                                <p class="text-xs">Complete and archive an agent's shift to populate this report.</p>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            tbody.innerHTML = rowsData.map(item => `
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-3.5 px-4 sm:px-6 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(item.shiftDate)}</td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <div class="font-semibold text-slate-800">${escapeHtml(item.agentName)}</div>
+                        <div class="text-[11px] font-mono text-slate-400">${escapeHtml(item.agentCode)} • ${escapeHtml(item.team || 'Support')}</div>
+                    </td>
+                    <td class="py-3.5 px-4 font-mono text-slate-700 whitespace-nowrap">
+                        <div>In: <span class="font-semibold">${formatTimeShort(item.timeIn)}</span></div>
+                        <div>Out: <span class="font-semibold">${formatTimeShort(item.timeOut)}</span></div>
+                    </td>
+                    <td class="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">${item.break1Duration}</td>
+                    <td class="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">${item.lunchDuration}</td>
+                    <td class="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">${item.break2Duration}</td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-mono font-bold">
+                            ${item.netWorked}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${item.adherence === 'Overbreak' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700'}">
+                            ${item.adherence || 'On Time'}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                        <button onclick="deleteHistoryItem(${item.id})" title="Delete Record" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function deleteHistoryItem(id) {
+            shiftHistory = shiftHistory.filter(item => item.id !== id);
+            saveToStorage();
+            refreshAllViews();
+            showToast('Shift record deleted.', 'info');
+        }
+
+        function clearHistoryPrompt() {
+            if (shiftHistory.length === 0) {
+                showToast('History log is already empty.', 'info');
+                return;
+            }
+            document.getElementById('modal-title').textContent = 'Clear All Shift History?';
+            document.getElementById('modal-body').innerHTML = `<p>Permanently delete all <strong>${shiftHistory.length}</strong> archived shift records across all agents?</p>`;
+            document.getElementById('modal-footer').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button onclick="executeClearHistory()" class="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition-colors">Delete All</button>
+            `;
+            showModal();
+        }
+
+        function executeClearHistory() {
+            shiftHistory = [];
+            saveToStorage();
+            refreshAllViews();
+            closeModal();
+            showToast('Shift history cleared.', 'info');
+        }
+
+        function exportHistoryCSV() {
+            const dataToExport = getFilteredHistory();
+            if (dataToExport.length === 0) {
+                showToast('No shift records to export.', 'warning');
+                return;
+            }
+
+            const headers = ['Date/Shift', 'Agent Name', 'Agent ID', 'Team', 'Time In', 'Time Out', 'Break 1 Duration', 'Lunch Duration', 'Break 2 Duration', 'Total Break Time', 'Net Worked Hours', 'Total Elapsed', 'Adherence'];
+            const rows = dataToExport.map(r => [
+                `"${r.shiftDate}"`,
+                `"${r.agentName.replace(/"/g, '""')}"`,
+                `"${r.agentCode.replace(/"/g, '""')}"`,
+                `"${(r.team || '').replace(/"/g, '""')}"`,
+                `"${formatTime(r.timeIn)}"`,
+                `"${formatTime(r.timeOut)}"`,
+                `"${r.break1Duration}"`,
+                `"${r.lunchDuration}"`,
+                `"${r.break2Duration}"`,
+                `"${r.totalBreak}"`,
+                `"${r.netWorked}"`,
+                `"${r.totalElapsed}"`,
+                `"${r.adherence || 'On Time'}"`
+            ].join(','));
+
+            const csvContent = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `MultiAgent_TimeLogs_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast(`Exported ${dataToExport.length} shift record(s) to CSV.`, 'success');
+        }
+
+        // ==========================================
+        // UTILITIES
+        // ==========================================
+        function updateBadge(id, text, color) {
+            const el = document.getElementById(id);
+            const colors = {
+                slate: 'bg-slate-100 text-slate-500',
+                emerald: 'bg-emerald-100 text-emerald-700',
+                rose: 'bg-rose-100 text-rose-700',
+                sky: 'bg-sky-100 text-sky-700',
+                amber: 'bg-amber-100 text-amber-700'
+            };
+            el.className = `text-[11px] font-medium px-2 py-0.5 rounded-md ${colors[color] || colors.slate}`;
+            el.textContent = text;
+        }
+
+        function calcIntervalMs(startIso, endIso, fallbackNowMs) {
+            if (!startIso) return 0;
+            const start = new Date(startIso).getTime();
+            const end = endIso ? new Date(endIso).getTime() : fallbackNowMs;
+            return Math.max(0, end - start);
+        }
+
+        function formatTime(isoStr) {
+            if (!isoStr) return '--:--:-- --';
+            return new Date(isoStr).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function formatTimeShort(isoStr) {
+            if (!isoStr) return '--:--:--';
+            return new Date(isoStr).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function formatDurationHHMMSS(ms) {
+            const totalSecs = Math.floor(ms / 1000);
+            const hrs = Math.floor(totalSecs / 3600);
+            const mins = Math.floor((totalSecs % 3600) / 60);
+            const secs = totalSecs % 60;
+            return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function formatDurationMMSS(ms) {
+            const totalSecs = Math.floor(ms / 1000);
+            const mins = Math.floor(totalSecs / 60);
+            const secs = totalSecs % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function getInitials(name) {
+            if (!name) return 'AG';
+            const parts = name.trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function showModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex');
+        }
+
+        function closeModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.classList.remove('flex');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-slate-900 text-white border-emerald-500/40',
+                error: 'bg-rose-600 text-white border-rose-400',
+                warning: 'bg-amber-600 text-white border-amber-400',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
